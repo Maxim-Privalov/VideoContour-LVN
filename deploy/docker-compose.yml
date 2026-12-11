@@ -1,0 +1,153 @@
+services:
+  mysql:
+    image: docker.io/library/mysql:8.4
+    container_name: video_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: docker.io/library/redis:7-alpine
+    container_name: video_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rustfs:
+    image: docker.io/rustfs/rustfs:latest
+    container_name: video_rustfs
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfs_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "grep -q ':2328 ' /proc/net/tcp /proc/net/tcp6 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+  
+  api: # наш api с логикой добавления видео и раздачи контента внутри
+    build:
+      context: ..
+      dockerfile: api/Dockerfile
+    container_name: video_api
+    restart: unless-stopped
+    environment:
+      MYSQL_HOST: ${MYSQL_HOST:-mysql}
+      MYSQL_PORT: ${MYSQL_PORT:-3306}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-video_platform}
+      MYSQL_USER: ${MYSQL_USER:-video_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/0}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://rustfs:9000}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      RAW_BUCKET: ${RAW_BUCKET:-raw-videos}
+      HLS_BUCKET: ${HLS_BUCKET:-hls-streams}
+      TEMPLATES_DIR: ${TEMPLATES_DIR:-../frontend/templates}
+      STATIC_DIR: ${STATIC_DIR:-../frontend/static}
+    volumes:
+      - ../frontend/templates:/opt/frontend/templates:ro,Z
+      - ../frontend/static:/opt/frontend/static:ro,Z
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
+
+  worker: # Наш Celery воркер из пайплайна: redis -> celery (WORKER) -> rustfs
+    build:
+      context: ..
+      dockerfile: worker/Dockerfile
+    container_name: video_celery_worker
+    restart: unless-stopped
+    environment:
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/0}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
+      S3_ENDPOINT: ${S3_ENDPOINT:-http://rustfs:9000}
+      S3_REGION: ${S3_REGION:-us-east-1}
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY}
+      RAW_BUCKET: ${RAW_BUCKET:-raw-videos}
+      HLS_BUCKET: ${HLS_BUCKET:-hls-streams}
+      MYSQL_HOST: ${MYSQL_HOST:-mysql}
+      MYSQL_PORT: ${MYSQL_PORT:-3306}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-video_platform}
+      MYSQL_USER: ${MYSQL_USER:-video_app}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    depends_on:
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+
+  task-sender:
+    build:
+      context: ..
+      dockerfile: worker/Dockerfile
+    restart: "no"
+    profiles: ["test"]
+    environment:
+      CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/0}
+      CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
+    command: >
+      uv run python -c '
+      from app.celery_app import celery_app;
+      res = celery_app.send_task("tasks.put_raw_test_object", args=["test/compose-probe.txt", "привет из compose через redis"]);
+      print("TASK_ID:", res.id);
+      print("RESULT:", res.get(timeout=15));
+      '
+        
+  nginx:
+    image: docker.io/library/nginx:1.27-alpine
+    container_name: video_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/snippets:/etc/nginx/snippets:ro,Z
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro,Z
+      - ../frontend/static:/usr/share/nginx/html/static:ro,Z
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+      api:
+        condition: service_started
+
+volumes:
+  mysql_data:
+  redis_data:
+  rustfs_data:

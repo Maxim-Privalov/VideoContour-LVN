@@ -1,0 +1,72 @@
+secret-token.txt
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments & uv
+.venv/
+venv/
+ENV/
+.uv/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Environment variables & secrets (keep .env.example!)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+
+# IDEs & editors
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs & temporary artifacts
+*.log
+logs/
+tmp/
+temp/
+.cache/
+
+# Video / HLS / test media files
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.m3u8
+*.ts
+media_data/
+hls_output/
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Frontend (if Node/npm is used)
+frontend/node_modules/
+frontend/dist/
+frontend/.cache/
+
+# Local Docker / database / object storage overrides (if mounted locally)
+infra/local-data/
