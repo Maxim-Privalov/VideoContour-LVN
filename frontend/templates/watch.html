@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ title }}</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <main class="card" style="width:min(900px,96vw)">
+    <p class="eyebrow">Просмотр</p>
+    <h1>{{ title }}</h1>
+    <p id="player-status" class="muted">Загрузка…</p>
+    <video id="player" controls playsinline style="width:100%;border-radius:12px;background:#000;display:none"></video>
+    <p id="player-meta" class="muted"></p>
+  </main>
+  <script src="/static/js/vendor/hls.min.js" defer></script>
+  <script src="/static/js/player.js" data-video-id="{{ video_id }}" defer></script>
+</body>
+</html>
