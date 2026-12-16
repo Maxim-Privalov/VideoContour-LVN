@@ -1,5 +1,5 @@
 import os
-from sqlalchemy import String, TIMESTAMP, create_engine, func
+from sqlalchemy import BigInteger, Float, Integer, String, Text, TIMESTAMP, create_engine, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 
@@ -20,6 +20,9 @@ class Base(DeclarativeBase):
     pass
 
 
+VIDEO_STATUSES = ("uploaded", "queued", "processing", "ready", "failed")
+
+
 class Video(Base):
     __tablename__ = "videos"
 
@@ -27,10 +30,28 @@ class Video(Base):
     original_filename: Mapped[str] = mapped_column(String(255), nullable=False)
     raw_bucket: Mapped[str] = mapped_column(String(128), nullable=False)
     raw_key: Mapped[str] = mapped_column(String(512), nullable=False)
-    hls_prefix: Mapped[str | None] = mapped_column(String(512), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False)
     celery_task_id: Mapped[str | None] = mapped_column(String(128), nullable=True)
     created_at: Mapped[object] = mapped_column(TIMESTAMP, server_default=func.now())
+
+    content_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+
+    hls_prefix: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    hls_playlist_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    duration_sec: Mapped[float | None] = mapped_column(Float, nullable=True)
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    renditions: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    raw_deleted_at: Mapped[object | None] = mapped_column(TIMESTAMP, nullable=True)
+
+    owner: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    visibility: Mapped[str] = mapped_column(String(16), nullable=False, server_default="private")
+
+    updated_at: Mapped[object] = mapped_column(
+        TIMESTAMP, server_default=func.now(), onupdate=func.now()
+    )
 
 
 def get_db():
